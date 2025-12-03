@@ -16,7 +16,7 @@ if (!fs.existsSync(dataDir)) {
 }
 
 // 检查环境变量
-const PORT = process.env.PORT || 3004;
+const PORT = process.env.PORT || 3005;
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-here';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'your-session-secret-here';
 

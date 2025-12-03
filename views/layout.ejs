@@ -163,3 +163,388 @@
     <% } else { %>
         <!-- 未登录用户的内容 -->
     <% } %>
+
+    <!-- JavaScript 代码 -->
+    <script>
+        function showUserManagement() {
+            console.log('用户管理被点击');
+
+            // 更新页面标题和导航
+            updatePageTitle('用户管理');
+
+            // 清空主内容区域
+            const mainContent = document.querySelector('main.main-content');
+            if (!mainContent) {
+                console.error('找不到主内容区域');
+                return;
+            }
+
+            // 清除现有内容
+            mainContent.innerHTML = `
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">用户管理</h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <div class="btn-group me-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="refreshUserList()">
+                                <i class="bi bi-arrow-clockwise"></i> 刷新
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">用户列表</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped" id="users-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>用户名</th>
+                                        <th>邮箱</th>
+                                        <th>角色</th>
+                                        <th>注册时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td colspan="6" class="text-center">
+                                            <div class="spinner-border" role="status">
+                                                <span class="visually-hidden">加载中...</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // 加载用户数据
+            loadUsers();
+        }
+
+        // 更新页面标题和导航高亮
+        function updatePageTitle(title) {
+            // 更新导航栏标题
+            const navbarBrand = document.querySelector('.navbar-brand');
+            if (navbarBrand) {
+                navbarBrand.innerHTML = `<i class="bi bi-book"></i> ${title}`;
+            }
+
+            // 移除所有菜单项的active类
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.remove('active');
+            });
+
+            // 根据标题添加相应的active类
+            if (title === '用户管理') {
+                const userMgmtLink = document.querySelector('a[onclick="showUserManagement()"]');
+                if (userMgmtLink) {
+                    userMgmtLink.classList.add('active');
+                }
+            } else if (title === '借阅记录') {
+                const borrowRecordsLink = document.querySelector('a[onclick="showBorrowRecords()"]');
+                if (borrowRecordsLink) {
+                    borrowRecordsLink.classList.add('active');
+                }
+            } else if (title === '图书管理') {
+                const booksLink = document.querySelector('a[onclick="showBooks()"]');
+                if (booksLink) {
+                    booksLink.classList.add('active');
+                }
+            }
+        }
+
+        function loadUsers() {
+            console.log('开始加载用户数据...');
+            fetch('/api/users')
+                .then(response => {
+                    console.log('API响应状态:', response.status);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('API返回数据:', data);
+                    if (data.success) {
+                        displayUsers(data.users);
+                    } else {
+                        console.error('加载用户失败:', data.error);
+                        alert('加载用户失败: ' + data.error);
+                    }
+                })
+                .catch(error => {
+                    console.error('请求失败:', error);
+                    alert('请求失败: ' + error.message);
+                });
+        }
+
+        function displayUsers(users) {
+            console.log('开始显示用户数据:', users);
+            const tbody = document.querySelector('#users-table tbody');
+            if (!tbody) {
+                console.error('找不到表格body元素');
+                return;
+            }
+
+            if (!users || users.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center">暂无用户数据</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = users.map(user => {
+                console.log('处理用户:', user);
+                return `
+                    <tr>
+                        <td>${user.id}</td>
+                        <td>${user.username}</td>
+                        <td>${user.email}</td>
+                        <td>
+                            <span class="badge ${user.role === 'admin' ? 'bg-danger' : 'bg-primary'}">
+                                ${user.role === 'admin' ? '管理员' : '普通用户'}
+                            </span>
+                        </td>
+                        <td>${new Date(user.created_at).toLocaleString()}</td>
+                        <td>
+                            <div class="btn-group btn-group-sm" role="group">
+                                <button type="button" class="btn btn-outline-primary" onclick="editUser(${user.id})">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                ${user.id !== 1 ? `<button type="button" class="btn btn-outline-danger" onclick="deleteUser(${user.id})">
+                                    <i class="bi bi-trash"></i>
+                                </button>` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            console.log('用户数据渲染完成');
+        }
+
+        function refreshUserList() {
+            loadUsers();
+        }
+
+        function editUser(userId) {
+            // TODO: 实现编辑用户功能
+            alert('编辑用户功能待实现');
+        }
+
+        function deleteUser(userId) {
+            if (confirm('确定要删除这个用户吗？此操作不可撤销。')) {
+                fetch(`/api/users/${userId}`, {
+                    method: 'DELETE'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert('用户删除成功');
+                        loadUsers();
+                    } else {
+                        alert('删除失败: ' + data.error);
+                    }
+                })
+                .catch(error => {
+                    console.error('删除失败:', error);
+                    alert('删除失败');
+                });
+            }
+        }
+
+        function showBorrowRecords() {
+            console.log('借阅记录被点击');
+
+            // 更新页面标题和导航
+            updatePageTitle('借阅记录');
+
+            // 清空主内容区域
+            const mainContent = document.querySelector('main.main-content');
+            if (!mainContent) {
+                console.error('找不到主内容区域');
+                return;
+            }
+
+            // 清除现有内容
+            mainContent.innerHTML = `
+                <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+                    <h1 class="h2">借阅记录</h1>
+                    <div class="btn-toolbar mb-2 mb-md-0">
+                        <div class="btn-group me-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="refreshBorrowRecords()">
+                                <i class="bi bi-arrow-clockwise"></i> 刷新
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">借阅记录列表</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped" id="borrow-records-table">
+                                <thead>
+                                    <tr>
+                                        <th>记录ID</th>
+                                        <th>用户名</th>
+                                        <th>图书名称</th>
+                                        <th>借阅日期</th>
+                                        <th>应还日期</th>
+                                        <th>归还日期</th>
+                                        <th>状态</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td colspan="8" class="text-center">
+                                            <div class="spinner-border" role="status">
+                                                <span class="visually-hidden">加载中...</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // 加载借阅记录数据
+            loadBorrowRecords();
+        }
+
+        function loadBorrowRecords() {
+            console.log('开始加载借阅记录数据...');
+            fetch('/api/borrow-records')
+                .then(response => {
+                    console.log('借阅记录API响应状态:', response.status);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('借阅记录API返回数据:', data);
+                    displayBorrowRecords(data);
+                })
+                .catch(error => {
+                    console.error('借阅记录请求失败:', error);
+                    alert('借阅记录请求失败: ' + error.message);
+                });
+        }
+
+        function displayBorrowRecords(records) {
+            console.log('开始显示借阅记录数据:', records);
+            const tbody = document.querySelector('#borrow-records-table tbody');
+            if (!tbody) {
+                console.error('找不到借阅记录表格body元素');
+                return;
+            }
+
+            if (!records || records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center">暂无借阅记录</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = records.map(record => {
+                console.log('处理借阅记录:', record);
+                console.log('记录状态:', record.status);
+                console.log('归还日期:', record.return_date);
+
+                const statusBadge = getStatusBadge(record.status);
+                const actionButton = getActionButton(record);
+
+                console.log('状态徽章:', statusBadge);
+                console.log('操作按钮:', actionButton);
+
+                return `
+                    <tr>
+                        <td>${record.id}</td>
+                        <td>${record.username}</td>
+                        <td>${record.title}</td>
+                        <td>${formatDate(record.borrow_date)}</td>
+                        <td>${formatDate(record.due_date)}</td>
+                        <td>${record.return_date ? formatDate(record.return_date) : '-'}</td>
+                        <td>${statusBadge}</td>
+                        <td>${actionButton}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            console.log('借阅记录数据渲染完成');
+        }
+
+        function getStatusBadge(status) {
+            switch(status) {
+                case 'borrowed':
+                    return '<span class="badge bg-warning">借阅中</span>';
+                case 'returned':
+                    return '<span class="badge bg-success">已归还</span>';
+                case 'overdue':
+                    return '<span class="badge bg-danger">逾期</span>';
+                default:
+                    return '<span class="badge bg-secondary">' + status + '</span>';
+            }
+        }
+
+        function getActionButton(record) {
+            if (record.status === 'borrowed') {
+                return `<button type="button" class="btn btn-sm btn-success" onclick="returnBook(${record.id})">
+                    <i class="bi bi-check-circle"></i> 归还
+                </button>`;
+            }
+            return '<span class="text-muted">-</span>';
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return '-';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('zh-CN');
+        }
+
+        function returnBook(recordId) {
+            if (confirm('确定要归还这本书吗？')) {
+                fetch(`/api/return/${recordId}`, {
+                    method: 'POST'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.message) {
+                        alert(data.message);
+                        refreshBorrowRecords();
+                    } else {
+                        alert('归还失败: ' + (data.error || '未知错误'));
+                    }
+                })
+                .catch(error => {
+                    console.error('归还失败:', error);
+                    alert('归还失败: ' + error.message);
+                });
+            }
+        }
+
+        function refreshBorrowRecords() {
+            loadBorrowRecords();
+        }
+
+        function showCategories() {
+            // TODO: 实现分类管理功能
+            alert('分类管理功能待实现');
+        }
+
+        function showProfile() {
+            // TODO: 实现个人资料功能
+            alert('个人资料功能待实现');
+        }
+    </script>
+</body>
+</html>

@@ -8,7 +8,7 @@ const { body, validationResult } = require('express-validator');
 require('dotenv').config();
 
 const app = express();
-const PORT = process.env.PORT || 3003;
+const PORT = process.env.PORT || 3005;
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-here';
 
 // 系统状态检查API端点
@@ -587,10 +587,18 @@ app.post('/api/borrow/:bookId', isAuthenticated, (req, res) => {
 app.post('/api/return/:recordId', isAuthenticated, (req, res) => {
     const recordId = req.params.recordId;
     const userId = req.session.userId;
+    const isAdmin = req.session.role === 'admin';
 
-    // 获取借阅记录
-    db.get('SELECT * FROM borrow_records WHERE id = ? AND user_id = ? AND status = "borrowed"',
-           [recordId, userId], (err, record) => {
+    // 获取借阅记录 - 管理员可以归还任何人的书，普通用户只能归还自己的书
+    let query = 'SELECT * FROM borrow_records WHERE id = ? AND status = "borrowed"';
+    let params = [recordId];
+
+    if (!isAdmin) {
+        query += ' AND user_id = ?';
+        params.push(userId);
+    }
+
+    db.get(query, params, (err, record) => {
         if (err) {
             return res.status(500).json({ error: '数据库错误' });
         }
@@ -641,6 +649,217 @@ app.get('/api/borrow-records', isAuthenticated, (req, res) => {
             return res.status(500).json({ error: '数据库错误' });
         }
         res.json(records);
+    });
+});
+
+// API路由 - 获取所有用户 (仅管理员)
+app.get('/api/users', isAuthenticated, isAdmin, (req, res) => {
+    const query = `
+        SELECT id, username, email, role, created_at, updated_at
+        FROM users
+        ORDER BY created_at DESC
+    `;
+
+    db.all(query, [], (err, users) => {
+        if (err) {
+            console.error('获取用户列表失败:', err);
+            return res.status(500).json({
+                success: false,
+                error: '数据库错误'
+            });
+        }
+
+        res.json({
+            success: true,
+            users: users
+        });
+    });
+});
+
+// API路由 - 删除用户 (仅管理员)
+app.delete('/api/users/:id', isAuthenticated, isAdmin, (req, res) => {
+    const userId = req.params.id;
+    const currentUserId = req.session.userId;
+
+    // 不能删除自己
+    if (parseInt(userId) === currentUserId) {
+        return res.status(400).json({
+            success: false,
+            error: '不能删除自己的账户'
+        });
+    }
+
+    // 不能删除默认管理员 (ID=1)
+    if (parseInt(userId) === 1) {
+        return res.status(400).json({
+            success: false,
+            error: '不能删除默认管理员账户'
+        });
+    }
+
+    // 检查用户是否有未归还的图书
+    db.get('SELECT COUNT(*) as count FROM borrow_records WHERE user_id = ? AND status = "borrowed"',
+           [userId], (err, result) => {
+        if (err) {
+            return res.status(500).json({
+                success: false,
+                error: '数据库错误'
+            });
+        }
+
+        if (result.count > 0) {
+            return res.status(400).json({
+                success: false,
+                error: '该用户有未归还的图书，无法删除'
+            });
+        }
+
+        // 获取用户信息用于日志记录
+        db.get('SELECT username, email FROM users WHERE id = ?', [userId], (err, user) => {
+            if (err) {
+                return res.status(500).json({
+                    success: false,
+                    error: '数据库错误'
+                });
+            }
+
+            if (!user) {
+                return res.status(404).json({
+                    success: false,
+                    error: '用户不存在'
+                });
+            }
+
+            // 开始事务删除用户
+            db.serialize(() => {
+                db.run('BEGIN TRANSACTION');
+
+                // 删除用户的预约记录
+                db.run('DELETE FROM reservations WHERE user_id = ?', [userId], (err) => {
+                    if (err) {
+                        db.run('ROLLBACK');
+                        return res.status(500).json({
+                            success: false,
+                            error: '删除预约记录失败'
+                        });
+                    }
+                });
+
+                // 删除用户
+                db.run('DELETE FROM users WHERE id = ?', [userId], function(err) {
+                    if (err) {
+                        db.run('ROLLBACK');
+                        return res.status(500).json({
+                            success: false,
+                            error: '删除用户失败'
+                        });
+                    }
+
+                    if (this.changes === 0) {
+                        db.run('ROLLBACK');
+                        return res.status(404).json({
+                            success: false,
+                            error: '用户不存在'
+                        });
+                    }
+
+                    // 提交事务
+                    db.run('COMMIT', (err) => {
+                        if (err) {
+                            return res.status(500).json({
+                                success: false,
+                                error: '事务提交失败'
+                            });
+                        }
+
+                        // 记录操作日志
+                        db.run('INSERT INTO system_logs (user_id, action, table_name, record_id, details) VALUES (?, ?, ?, ?, ?)',
+                               [currentUserId, 'DELETE', 'users', userId, `删除用户: ${user.username} (${user.email})`]);
+
+                        res.json({
+                            success: true,
+                            message: '用户删除成功',
+                            deletedUser: {
+                                username: user.username,
+                                email: user.email
+                            }
+                        });
+                    });
+                });
+            });
+        });
+    });
+});
+
+// API路由 - 更新用户角色 (仅管理员)
+app.put('/api/users/:id/role', isAuthenticated, isAdmin, [
+    body('role').isIn(['user', 'admin']).withMessage('角色必须是user或admin')
+], (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({
+            success: false,
+            error: '数据验证失败',
+            details: errors.array()
+        });
+    }
+
+    const userId = req.params.id;
+    const { role } = req.body;
+    const currentUserId = req.session.userId;
+
+    // 不能修改自己的角色
+    if (parseInt(userId) === currentUserId) {
+        return res.status(400).json({
+            success: false,
+            error: '不能修改自己的角色'
+        });
+    }
+
+    // 获取当前用户信息
+    db.get('SELECT username, role as currentRole FROM users WHERE id = ?', [userId], (err, user) => {
+        if (err) {
+            return res.status(500).json({
+                success: false,
+                error: '数据库错误'
+            });
+        }
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                error: '用户不存在'
+            });
+        }
+
+        // 更新用户角色
+        db.run('UPDATE users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [role, userId], function(err) {
+            if (err) {
+                return res.status(500).json({
+                    success: false,
+                    error: '更新用户角色失败'
+                });
+            }
+
+            if (this.changes === 0) {
+                return res.status(404).json({
+                    success: false,
+                    error: '用户不存在'
+                });
+            }
+
+            // 记录操作日志
+            db.run('INSERT INTO system_logs (user_id, action, table_name, record_id, details) VALUES (?, ?, ?, ?, ?)',
+                   [currentUserId, 'UPDATE_ROLE', 'users', userId, `更新用户角色: ${user.username} 从 ${user.currentRole} 改为 ${role}`]);
+
+            res.json({
+                success: true,
+                message: '用户角色更新成功',
+                username: user.username,
+                oldRole: user.currentRole,
+                newRole: role
+            });
+        });
     });
 });
 
