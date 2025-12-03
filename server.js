@@ -8,8 +8,44 @@ const { body, validationResult } = require('express-validator');
 require('dotenv').config();
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3003;
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-here';
+
+// 系统状态检查API端点
+app.get('/api/system-status', isAuthenticated, (req, res) => {
+    const query = `
+        SELECT
+            'total_books' as total_books,
+            'total_users' as total_users,
+            'current_borrows' as current_borrows,
+            'available_books' as available_books
+        FROM (
+            SELECT COUNT(*) as total_books FROM books,
+            SELECT COUNT(*) as total_users FROM users,
+            SELECT COUNT(*) as current_borrows FROM borrow_records WHERE status = 'borrowed',
+            SELECT SUM(available_copies) as available_books FROM books
+        )`;
+
+    db.all(query, [], (err, rows) => {
+        if (err) {
+            return res.status(500).json({ error: '数据库错误' });
+        }
+
+        const status = rows[0];
+        res.json({
+            success: true,
+            system_status: 'running',
+            database: 'connected',
+            timestamp: new Date().toISOString(),
+            statistics: {
+                total_books: status.total_books || 0,
+                total_users: status.total_users || 0,
+                current_borrows: status.current_borrows || 0,
+                available_books: status.available_books || 0
+            }
+        });
+    });
+});
 
 // 中间件设置
 app.use(express.json());
@@ -99,6 +135,18 @@ db.serialize(() => {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id),
         FOREIGN KEY (book_id) REFERENCES books(id)
+    )`);
+
+    // 创建系统日志表
+    db.run(`CREATE TABLE IF NOT EXISTS system_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        action VARCHAR(50) NOT NULL,
+        table_name VARCHAR(50),
+        record_id INTEGER,
+        details TEXT,
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id)
     )`);
 
     // 创建默认管理员用户
@@ -297,6 +345,7 @@ app.get('/api/categories', isAuthenticated, (req, res) => {
 });
 
 // API路由 - 添加图书 (仅管理员)
+// API路由 - 添加图书 (仅管理员)
 app.post('/api/books', isAuthenticated, isAdmin, [
     body('title').notEmpty().withMessage('书名不能为空'),
     body('author').notEmpty().withMessage('作者不能为空'),
@@ -338,33 +387,91 @@ app.post('/api/books', isAuthenticated, isAdmin, [
 // API路由 - 删除图书 (仅管理员)
 app.delete('/api/books/:id', isAuthenticated, isAdmin, (req, res) => {
     const bookId = req.params.id;
+    const forceDelete = req.query.force === 'true';
 
-    // 检查是否有未归还的借阅记录
-    db.get('SELECT COUNT(*) as count FROM borrow_records WHERE book_id = ? AND status = "borrowed"',
-           [bookId], (err, result) => {
+    // 先获取图书信息用于日志记录
+    db.get('SELECT title, author FROM books WHERE id = ?', [bookId], (err, book) => {
         if (err) {
             return res.status(500).json({ error: '数据库错误' });
         }
 
-        if (result.count > 0) {
-            return res.status(400).json({ error: '该图书有未归还的借阅记录，无法删除' });
+        if (!book) {
+            return res.status(404).json({ error: '图书不存在' });
         }
 
-        // 删除图书
-        db.run('DELETE FROM books WHERE id = ?', [bookId], function(err) {
+        // 检查是否有未归还的借阅记录
+        db.get('SELECT COUNT(*) as count FROM borrow_records WHERE book_id = ? AND status = "borrowed"',
+               [bookId], (err, result) => {
             if (err) {
-                return res.status(500).json({ error: '删除图书失败' });
+                return res.status(500).json({ error: '数据库错误' });
             }
 
-            if (this.changes === 0) {
-                return res.status(404).json({ error: '图书不存在' });
+            if (result.count > 0 && !forceDelete) {
+                return res.status(400).json({
+                    error: '该图书有未归还的借阅记录，无法删除',
+                    hasBorrowedRecords: true,
+                    borrowedCount: result.count,
+                    message: '如果需要强制删除，请添加 ?force=true 参数'
+                });
             }
 
-            // 记录操作日志
-            db.run('INSERT INTO system_logs (user_id, action, table_name, record_id, details) VALUES (?, ?, ?, ?, ?)',
-                   [req.session.userId, 'DELETE', 'books', bookId, `删除图书ID: ${bookId}`]);
+            // 开始事务处理删除操作
+            db.serialize(() => {
+                db.run('BEGIN TRANSACTION');
 
-            res.json({ message: '图书删除成功' });
+                // 如果强制删除，先标记相关借阅记录为已删除状态
+                if (forceDelete && result.count > 0) {
+                    db.run('UPDATE borrow_records SET status = "deleted", return_date = CURRENT_TIMESTAMP WHERE book_id = ? AND status = "borrowed"',
+                           [bookId], (err) => {
+                        if (err) {
+                            db.run('ROLLBACK');
+                            return res.status(500).json({ error: '更新借阅记录失败' });
+                        }
+                    });
+                }
+
+                // 删除相关的预约记录
+                db.run('DELETE FROM reservations WHERE book_id = ?', [bookId], (err) => {
+                    if (err) {
+                        db.run('ROLLBACK');
+                        return res.status(500).json({ error: '删除预约记录失败' });
+                    }
+                });
+
+                // 删除图书
+                db.run('DELETE FROM books WHERE id = ?', [bookId], function(err) {
+                    if (err) {
+                        db.run('ROLLBACK');
+                        return res.status(500).json({ error: '删除图书失败' });
+                    }
+
+                    if (this.changes === 0) {
+                        db.run('ROLLBACK');
+                        return res.status(404).json({ error: '图书不存在' });
+                    }
+
+                    // 提交事务
+                    db.run('COMMIT', (err) => {
+                        if (err) {
+                            return res.status(500).json({ error: '事务提交失败' });
+                        }
+
+                        // 记录操作日志
+                        const logDetails = forceDelete ?
+                            `强制删除图书: ${book.title} - ${book.author} (影响了${result.count}条借阅记录)` :
+                            `删除图书: ${book.title} - ${book.author}`;
+
+                        db.run('INSERT INTO system_logs (user_id, action, table_name, record_id, details) VALUES (?, ?, ?, ?, ?)',
+                               [req.session.userId, forceDelete ? 'FORCE_DELETE' : 'DELETE', 'books', bookId, logDetails]);
+
+                        res.json({
+                            message: forceDelete ? '图书强制删除成功' : '图书删除成功',
+                            deletedBook: { title: book.title, author: book.author },
+                            affectedBorrowRecords: forceDelete ? result.count : 0
+                        });
+                    });
+                });
+            });
         });
     });
 });
@@ -537,36 +644,59 @@ app.get('/api/borrow-records', isAuthenticated, (req, res) => {
     });
 });
 
-// API路由 - 获取系统统计信息 (仅管理员)
-app.get('/api/stats', isAuthenticated, isAdmin, (req, res) => {
+// API路由 - 获取统计信息 (所有用户)
+app.get('/api/stats', isAuthenticated, (req, res) => {
+    const userId = req.session.userId;
+    const isAdmin = req.session.role === 'admin';
     const stats = {};
 
-    // 获取图书总数
-    db.get('SELECT COUNT(*) as total FROM books', (err, row) => {
-        if (err) return res.status(500).json({ error: '数据库错误' });
-        stats.totalBooks = row.total;
-
-        // 获取用户总数
-        db.get('SELECT COUNT(*) as total FROM users', (err, row) => {
+    if (isAdmin) {
+        // 管理员获取系统统计
+        db.get('SELECT COUNT(*) as total FROM books', (err, row) => {
             if (err) return res.status(500).json({ error: '数据库错误' });
-            stats.totalUsers = row.total;
+            stats.totalBooks = row.total;
 
-            // 获取当前借出图书数
-            db.get('SELECT COUNT(*) as total FROM borrow_records WHERE status = "borrowed"', (err, row) => {
+            db.get('SELECT COUNT(*) as total FROM users', (err, row) => {
                 if (err) return res.status(500).json({ error: '数据库错误' });
-                stats.currentBorrows = row.total;
+                stats.totalUsers = row.total;
 
-                // 获取今日借出图书数
-                const today = new Date().toISOString().split('T')[0];
-                db.get('SELECT COUNT(*) as total FROM borrow_records WHERE DATE(borrow_date) = ?', [today], (err, row) => {
+                db.get('SELECT COUNT(*) as total FROM borrow_records WHERE status = "borrowed"', (err, row) => {
                     if (err) return res.status(500).json({ error: '数据库错误' });
-                    stats.todayBorrows = row.total;
+                    stats.activeBorrows = row.total;
 
-                    res.json(stats);
+                    // 获取逾期记录数
+                    const today = new Date().toISOString().split('T')[0];
+                    db.get('SELECT COUNT(*) as total FROM borrow_records WHERE status = "borrowed" AND due_date < ?', [today], (err, row) => {
+                        if (err) return res.status(500).json({ error: '数据库错误' });
+                        stats.overdueRecords = row.total;
+
+                        // 获取今日借出数
+                        db.get('SELECT COUNT(*) as total FROM borrow_records WHERE DATE(borrow_date) = ?', [today], (err, row) => {
+                            if (err) return res.status(500).json({ error: '数据库错误' });
+                            stats.todayBorrows = row.total;
+
+                            res.json(stats);
+                        });
+                    });
                 });
             });
         });
-    });
+    } else {
+        // 普通用户获取个人统计
+        db.all('SELECT br.*, b.title, b.author FROM borrow_records br JOIN books b ON br.book_id = b.id WHERE br.user_id = ? ORDER BY br.borrow_date DESC LIMIT 10',
+               [userId], (err, borrows) => {
+            if (err) return res.status(500).json({ error: '数据库错误' });
+            stats.userBorrows = borrows;
+
+            db.all('SELECT r.*, b.title FROM reservations r JOIN books b ON r.book_id = b.id WHERE r.user_id = ? ORDER BY r.reservation_date DESC LIMIT 5',
+                   [userId], (err, reservations) => {
+                if (err) return res.status(500).json({ error: '数据库错误' });
+                stats.userReservations = reservations;
+
+                res.json(stats);
+            });
+        });
+    }
 });
 
 // 退出登录

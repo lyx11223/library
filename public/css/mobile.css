@@ -1,0 +1,106 @@
+/* 移动端响应式设计 */
+
+/* 大屏幕设备 (平板、桌面) */
+@media (min-width: 768px) {
+    .sidebar {
+        width: 250px !important;
+        height: auto !important;
+        position: sticky;
+        top: 60px;
+        padding: 10px;
+    }
+
+    .main-content {
+        margin-left: 260px !important;
+        padding: 15px;
+        margin-top: 60px;
+    }
+
+    .book-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 15px;
+    }
+
+    .book-card {
+        margin-bottom: 15px;
+        transition: transform 0.3s;
+        border: 1px solid #e0e0e6;
+        border-radius: 8px;
+        overflow: hidden;
+        background: white;
+    }
+
+    .book-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+
+    .book-title {
+        font-size: 1.1rem;
+        font-weight: bold;
+        margin-bottom: 10px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-height: 2.2rem;
+    }
+
+    .book-meta {
+        font-size: 0.9rem;
+        color: #666;
+        margin-bottom: 5px;
+    }
+
+    .book-status {
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+
+    .book-actions {
+        margin-top: 10px;
+    }
+}
+
+/* 小屏幕设备 (手机) */
+@media (max-width: 767px) {
+    .sidebar {
+        width: 200px !important;
+        height: auto !important;
+        position: relative;
+        top: 0;
+        padding: 15px;
+    }
+
+    .sidebar .nav-link {
+        padding: 12px 15px;
+        font-size: 0.95rem;
+    }
+
+    .main-content {
+        padding: 10px;
+        margin-top: 50px; /* 给侧边栏留出空间 */
+    }
+
+    .book-grid {
+        display: block;
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .book-card {
+        margin-bottom: 10px;
+    }
+}
+
+/* 通用响应式调整 */
+@media (max-width: 576px) {
+    .sidebar {
+        width: 200px !important;
+    }
+
+    .main-content {
+        padding: 10px;
+        margin-top: 0;
+    }
+}
