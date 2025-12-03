@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title %></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .book-card {
+            transition: transform 0.2s;
+            border: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .book-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.15);
+        }
+        .book-cover {
+            height: 200px;
+            object-fit: cover;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 3rem;
+        }
+        .status-available {
+            color: #28a745;
+        }
+        .status-borrowed {
+            color: #dc3545;
+        }
+        .filter-section {
+            background-color: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <%- include('layout') %>
+
+    <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+        <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+            <h1 class="h2">图书管理</h1>
+            <% if (isAdmin) { %>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addBookModal">
+                <i class="bi bi-plus-circle"></i> 添加图书
+            </button>
+            <% } %>
+        </div>
+
+        <!-- 筛选和搜索区域 -->
+        <div class="filter-section">
+            <div class="row">
+                <div class="col-md-4">
+                    <input type="text" class="form-control" id="searchInput" placeholder="搜索图书标题、作者或ISBN...">
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" id="categoryFilter">
+                        <option value="">所有分类</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" id="statusFilter">
+                        <option value="">所有状态</option>
+                        <option value="available">可借阅</option>
+                        <option value="borrowed">已借出</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-secondary w-100" onclick="resetFilters()">
+                        <i class="bi bi-arrow-clockwise"></i> 重置
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 图书列表 -->
+        <div class="row" id="booksList">
+            <% books.forEach(book => { %>
+            <div class="col-md-4 col-lg-3 mb-4" data-book-id="<%= book.id %>">
+                <div class="card book-card h-100">
+                    <div class="book-cover">
+                        <% if (book.cover_image) { %>
+                            <img src="<%= book.cover_image %>" class="card-img-top" style="height: 100%; width: 100%; object-fit: cover;">
+                        <% } else { %>
+                            <i class="bi bi-book"></i>
+                        <% } %>
+                    </div>
+                    <div class="card-body d-flex flex-column">
+                        <h6 class="card-title" title="<%= book.title %>">
+                            <%= book.title.length > 20 ? book.title.substring(0, 20) + '...' : book.title %>
+                        </h6>
+                        <p class="card-text">
+                            <small class="text-muted">
+                                <i class="bi bi-person"></i> <%= book.author %><br>
+                                <% if (book.category_name) { %>
+                                <i class="bi bi-tag"></i> <%= book.category_name %><br>
+                                <% } %>
+                                <i class="bi bi-stack"></i> 可借: <%= book.available_copies %>/<%= book.total_copies %>
+                            </small>
+                        </p>
+                        <div class="mt-auto">
+                            <% if (book.available_copies > 0) { %>
+                            <span class="badge bg-success mb-2">
+                                <i class="bi bi-check-circle"></i> 可借阅
+                            </span>
+                            <% } else { %>
+                            <span class="badge bg-danger mb-2">
+                                <i class="bi bi-x-circle"></i> 已借出
+                            </span>
+                            <% } %>
+
+                            <div class="btn-group w-100" role="group">
+                                <button class="btn btn-sm btn-outline-primary" onclick="viewBookDetails(<%= book.id %>)">
+                                    <i class="bi bi-eye"></i> 查看
+                                </button>
+                                <% if (book.available_copies > 0) { %>
+                                <button class="btn btn-sm btn-primary" onclick="borrowBook(<%= book.id %>)">
+                                    <i class="bi bi-journal-arrow-down"></i> 借阅
+                                </button>
+                                <% } else { %>
+                                <button class="btn btn-sm btn-outline-warning" onclick="reserveBook(<%= book.id %>)">
+                                    <i class="bi bi-bookmark"></i> 预约
+                                </button>
+                                <% } %>
+                                <% if (isAdmin) { %>
+                                <div class="btn-group" role="group">
+                                    <button class="btn btn-sm btn-outline-warning" onclick="editBook(<%= book.id %>)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" onclick="deleteBook(<%= book.id %>)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <% }) %>
+        </div>
+
+        <!-- 分页 -->
+        <nav aria-label="图书分页" class="mt-4">
+            <ul class="pagination justify-content-center" id="pagination">
+                <!-- 动态生成分页 -->
+            </ul>
+        </nav>
+    </main>
+
+    <!-- 添加图书模态框 -->
+    <% if (isAdmin) { %>
+    <div class="modal fade" id="addBookModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="bi bi-plus-circle"></i> 添加新图书
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="addBookForm">
+                    <div class="modal-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="bookTitle" class="form-label">书名 *</label>
+                                    <input type="text" class="form-control" id="bookTitle" name="title" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="bookAuthor" class="form-label">作者 *</label>
+                                    <input type="text" class="form-control" id="bookAuthor" name="author" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="bookISBN" class="form-label">ISBN</label>
+                                    <input type="text" class="form-control" id="bookISBN" name="isbn" pattern="[0-9-]+" placeholder="978-0-13-235088-4">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="bookCategory" class="form-label">分类</label>
+                                    <select class="form-select" id="bookCategory" name="category_id">
+                                        <option value="">请选择分类</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="bookPublisher" class="form-label">出版社</label>
+                                    <input type="text" class="form-control" id="bookPublisher" name="publisher">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="bookYear" class="form-label">出版年份</label>
+                                    <input type="number" class="form-control" id="bookYear" name="publication_year" min="1000" max="2024">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="bookCopies" class="form-label">总数量 *</label>
+                                    <input type="number" class="form-control" id="bookCopies" name="total_copies" min="1" value="1" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="bookCover" class="form-label">封面图片URL</label>
+                                    <input type="url" class="form-control" id="bookCover" name="cover_image" placeholder="https://example.com/cover.jpg">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="bookDescription" class="form-label">图书描述</label>
+                            <textarea class="form-control" id="bookDescription" name="description" rows="3"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-plus-circle"></i> 添加图书
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <% } %>
+
+    <!-- 图书详情模态框 -->
+    <div class="modal fade" id="bookDetailsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="bi bi-book"></i> 图书详情
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="bookDetailsContent">
+                    <!-- 动态加载图书详情 -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                    <button type="button" class="btn btn-primary" id="borrowBookBtn" style="display: none;">
+                        <i class="bi bi-journal-arrow-down"></i> 借阅
+                    </button>
+                    <button type="button" class="btn btn-outline-warning" id="reserveBookBtn" style="display: none;">
+                        <i class="bi bi-bookmark"></i> 预约
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let currentBookId = null;
+        let booksData = [];
+        let categoriesData = [];
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            loadCategories();
+            loadBooks();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            // 搜索功能
+            document.getElementById('searchInput').addEventListener('input', filterBooks);
+            document.getElementById('categoryFilter').addEventListener('change', filterBooks);
+            document.getElementById('statusFilter').addEventListener('change', filterBooks);
+
+            // 添加图书表单提交
+            const addBookForm = document.getElementById('addBookForm');
+            if (addBookForm) {
+                addBookForm.addEventListener('submit', handleAddBook);
+            }
+        }
+
+        function loadCategories() {
+            fetch('/api/categories')
+                .then(response => response.json())
+                .then(categories => {
+                    categoriesData = categories;
+                    populateCategoryFilters(categories);
+                })
+                .catch(error => console.error('Error loading categories:', error));
+        }
+
+        function populateCategoryFilters(categories) {
+            const categoryFilter = document.getElementById('categoryFilter');
+            const bookCategory = document.getElementById('bookCategory');
+
+            categories.forEach(category => {
+                // 筛选器选项
+                const filterOption = document.createElement('option');
+                filterOption.value = category.id;
+                filterOption.textContent = category.name;
+                categoryFilter.appendChild(filterOption);
+
+                // 添加图书表单选项
+                if (bookCategory) {
+                    const formOption = document.createElement('option');
+                    formOption.value = category.id;
+                    formOption.textContent = category.name;
+                    bookCategory.appendChild(formOption);
+                }
+            });
+        }
+
+        function loadBooks() {
+            fetch('/api/books')
+                .then(response => response.json())
+                .then(books => {
+                    booksData = books;
+                    renderBooks(books);
+                })
+                .catch(error => console.error('Error loading books:', error));
+        }
+
+        function renderBooks(books) {
+            const booksList = document.getElementById('booksList');
+            booksList.innerHTML = '';
+
+            if (books.length === 0) {
+                booksList.innerHTML = '<div class="col-12 text-center"><p class="text-muted">没有找到符合条件的图书</p></div>';
+                return;
+            }
+
+            books.forEach(book => {
+                const bookCard = createBookCard(book);
+                booksList.appendChild(bookCard);
+            });
+        }
+
+        function createBookCard(book) {
+            const col = document.createElement('div');
+            col.className = 'col-md-4 col-lg-3 mb-4';
+            col.dataset.bookId = book.id;
+
+            const statusBadge = book.available_copies > 0
+                ? '<span class="badge bg-success mb-2"><i class="bi bi-check-circle"></i> 可借阅</span>'
+                : '<span class="badge bg-danger mb-2"><i class="bi bi-x-circle"></i> 已借出</span>';
+
+            const actionButtons = book.available_copies > 0
+                ? `<button class="btn btn-sm btn-primary" onclick="borrowBook(${book.id})">
+                     <i class="bi bi-journal-arrow-down"></i> 借阅
+                   </button>`
+                : `<button class="btn btn-sm btn-outline-warning" onclick="reserveBook(${book.id})">
+                     <i class="bi bi-bookmark"></i> 预约
+                   </button>`;
+
+            const isAdmin = <%= isAdmin ? 'true' : 'false' %>;
+            const adminButtons = isAdmin
+                ? `<div class="btn-group" role="group">
+                     <button class="btn btn-sm btn-outline-warning" onclick="editBook(${book.id})">
+                       <i class="bi bi-pencil"></i>
+                     </button>
+                     <button class="btn btn-sm btn-outline-danger" onclick="deleteBook(${book.id})">
+                       <i class="bi bi-trash"></i>
+                     </button>
+                   </div>`
+                : '';
+
+            col.innerHTML = `
+                <div class="card book-card h-100">
+                    <div class="book-cover">
+                        ${book.cover_image
+                            ? `<img src="${book.cover_image}" class="card-img-top" style="height: 100%; width: 100%; object-fit: cover;">`
+                            : '<i class="bi bi-book"></i>'}
+                    </div>
+                    <div class="card-body d-flex flex-column">
+                        <h6 class="card-title" title="${book.title}">
+                            ${book.title.length > 20 ? book.title.substring(0, 20) + '...' : book.title}
+                        </h6>
+                        <p class="card-text">
+                            <small class="text-muted">
+                                <i class="bi bi-person"></i> ${book.author}<br>
+                                ${book.category_name ? `<i class="bi bi-tag"></i> ${book.category_name}<br>` : ''}
+                                <i class="bi bi-stack"></i> 可借: ${book.available_copies}/${book.total_copies}
+                            </small>
+                        </p>
+                        <div class="mt-auto">
+                            ${statusBadge}
+                            <div class="btn-group w-100" role="group">
+                                <button class="btn btn-sm btn-outline-primary" onclick="viewBookDetails(${book.id})">
+                                    <i class="bi bi-eye"></i> 查看
+                                </button>
+                                ${actionButtons}
+                                ${adminButtons}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            return col;
+        }
+
+        function filterBooks() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const categoryId = document.getElementById('categoryFilter').value;
+            const statusFilter = document.getElementById('statusFilter').value;
+
+            const filteredBooks = booksData.filter(book => {
+                const matchesSearch = !searchTerm ||
+                    book.title.toLowerCase().includes(searchTerm) ||
+                    book.author.toLowerCase().includes(searchTerm) ||
+                    (book.isbn && book.isbn.includes(searchTerm));
+
+                const matchesCategory = !categoryId || book.category_id == categoryId;
+
+                const matchesStatus = !statusFilter ||
+                    (statusFilter === 'available' && book.available_copies > 0) ||
+                    (statusFilter === 'borrowed' && book.available_copies === 0);
+
+                return matchesSearch && matchesCategory && matchesStatus;
+            });
+
+            renderBooks(filteredBooks);
+        }
+
+        function resetFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('categoryFilter').value = '';
+            document.getElementById('statusFilter').value = '';
+            renderBooks(booksData);
+        }
+
+        function viewBookDetails(bookId) {
+            currentBookId = bookId;
+            const book = booksData.find(b => b.id === bookId);
+
+            if (!book) return;
+
+            const detailsContent = document.getElementById('bookDetailsContent');
+            const borrowBtn = document.getElementById('borrowBookBtn');
+            const reserveBtn = document.getElementById('reserveBookBtn');
+
+            detailsContent.innerHTML = `
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="book-cover" style="height: 300px;">
+                            ${book.cover_image
+                                ? `<img src="${book.cover_image}" class="card-img-top" style="height: 100%; width: 100%; object-fit: cover;">`
+                                : '<i class="bi bi-book" style="font-size: 5rem;"></i>'}
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <h4>${book.title}</h4>
+                        <p><strong>作者:</strong> ${book.author}</p>
+                        ${book.isbn ? `<p><strong>ISBN:</strong> ${book.isbn}</p>` : ''}
+                        ${book.category_name ? `<p><strong>分类:</strong> ${book.category_name}</p>` : ''}
+                        ${book.publisher ? `<p><strong>出版社:</strong> ${book.publisher}</p>` : ''}
+                        ${book.publication_year ? `<p><strong>出版年份:</strong> ${book.publication_year}</p>` : ''}
+                        <p><strong>总数量:</strong> ${book.total_copies}</p>
+                        <p><strong>可借数量:</strong> ${book.available_copies}</p>
+                        ${book.description ? `<p><strong>描述:</strong> ${book.description}</p>` : ''}
+                    </div>
+                </div>
+            `;
+
+            // 设置借阅/预约按钮
+            if (book.available_copies > 0) {
+                borrowBtn.style.display = 'inline-block';
+                borrowBtn.onclick = () => borrowBook(bookId);
+                reserveBtn.style.display = 'none';
+            } else {
+                borrowBtn.style.display = 'none';
+                reserveBtn.style.display = 'inline-block';
+                reserveBtn.onclick = () => reserveBook(bookId);
+            }
+
+            new bootstrap.Modal(document.getElementById('bookDetailsModal')).show();
+        }
+
+        function borrowBook(bookId) {
+            fetch(`/api/borrow/${bookId}`, {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert('借阅失败: ' + data.error);
+                } else {
+                    alert('借阅成功！应还日期: ' + data.dueDate);
+                    loadBooks(); // 重新加载图书列表
+                    bootstrap.Modal.getInstance(document.getElementById('bookDetailsModal')).hide();
+                }
+            })
+            .catch(error => {
+                console.error('Error borrowing book:', error);
+                alert('借阅失败，请稍后重试');
+            });
+        }
+
+        function reserveBook(bookId) {
+            // 这里可以实现预约功能
+            alert('预约功能开发中...');
+        }
+
+        function handleAddBook(e) {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            const bookData = Object.fromEntries(formData);
+
+            fetch('/api/books', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(bookData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert('添加图书失败: ' + data.error);
+                } else {
+                    alert('图书添加成功！');
+                    bootstrap.Modal.getInstance(document.getElementById('addBookModal')).hide();
+                    e.target.reset();
+                    loadBooks(); // 重新加载图书列表
+                }
+            })
+            .catch(error => {
+                console.error('Error adding book:', error);
+                alert('添加图书失败，请稍后重试');
+            });
+        }
+
+        function editBook(bookId) {
+            // 这里可以实现编辑功能
+            alert('编辑功能开发中...');
+        }
+
+        function deleteBook(bookId) {
+            if (!confirm('确定要删除这本图书吗？')) return;
+
+            fetch(`/api/books/${bookId}`, {
+                method: 'DELETE'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert('删除失败: ' + data.error);
+                } else {
+                    alert('图书删除成功！');
+                    loadBooks(); // 重新加载图书列表
+                }
+            })
+            .catch(error => {
+                console.error('Error deleting book:', error);
+                alert('删除图书失败，请稍后重试');
+            });
+        }
+    </script>
+</body>
+</html>

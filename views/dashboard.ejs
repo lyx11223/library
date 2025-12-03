@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title %></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
+</head>
+<body>
+    <%- include('layout') %>
+
+    <main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+        <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+            <h1 class="h2">仪表板</h1>
+        </div>
+
+        <% if (user && user.role === 'admin') { %>
+        <!-- 管理员统计卡片 -->
+        <div class="row">
+            <div class="col-md-3 mb-4">
+                <div class="card text-white bg-primary">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">
+                                    <i class="bi bi-people-fill"></i> 用户总数
+                                </h4>
+                                <p class="card-text display-4">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3 mb-4">
+                <div class="card text-white bg-success">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">
+                                    <i class="bi bi-book-fill"></i> 图书总数
+                                </h4>
+                                <p class="card-text display-4">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3 mb-4">
+                <div class="card text-white bg-warning text-dark">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">
+                                    <i class="bi bi-journal-bookmark-fill"></i> 当前借阅
+                                </h4>
+                                <p class="card-text display-4">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-3 mb-4">
+                <div class="card text-white bg-danger">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <h4 class="card-title">
+                                    <i class="bi bi-clock-fill"></i> 逾期记录
+                                </h4>
+                                <p class="card-text display-4">加载中...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <% } else { %>
+        <!-- 普通用户仪表板 -->
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h4>
+                            <i class="bi bi-person-circle"></i> 欢迎回来，<%= user.username %>
+                        </h4>
+                    </div>
+                    <div class="card-body">
+                        <p class="lead">欢迎使用图书馆管理系统！</p>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h5><i class="bi bi-journal-bookmark"></i> 我的借阅</h5>
+                                <div id="userBorrows" class="mt-3">
+                                    <p>加载中...</p>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <h5><i class="bi bi-bookmark"></i> 我的预约</h5>
+                                <div id="userReservations" class="mt-3">
+                                    <p>加载中...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <% } %>
+
+        <!-- 最近活动 -->
+        <div class="row mt-4">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="bi bi-clock-history"></i> 最近活动</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="recentActivity">
+                            <p>加载中...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 页面加载完成后获取统计数据
+        document.addEventListener('DOMContentLoaded', function() {
+            loadDashboardData();
+        });
+
+        function loadDashboardData() {
+            fetch('/api/stats')
+                .then(response => response.json())
+                .then(data => {
+                    updateDashboard(data);
+                })
+                .catch(error => {
+                    console.error('Error loading dashboard data:', error);
+                });
+        }
+
+        function updateDashboard(data) {
+            <% if (user && user.role === 'admin') { %>
+            // 更新管理员统计
+            updateStatCard(0, data.totalUsers || 0);
+            updateStatCard(1, data.totalBooks || 0);
+            updateStatCard(2, data.activeBorrows || 0);
+            updateStatCard(3, data.overdueRecords || 0);
+            <% } else { %>
+            // 更新普通用户数据
+            updateUserData(data);
+            <% } %>
+
+            // 更新最近活动
+            updateRecentActivity(data.recentActivity || []);
+        }
+
+        function updateStatCard(index, value) {
+            const cards = document.querySelectorAll('.card-text.display-4');
+            if (cards[index]) {
+                cards[index].textContent = value;
+            }
+        }
+
+        function updateUserData(data) {
+            // 更新用户借阅记录
+            const userBorrows = document.getElementById('userBorrows');
+            if (userBorrows && data.userBorrows) {
+                userBorrows.innerHTML = formatBorrowRecords(data.userBorrows);
+            }
+
+            // 更新用户预约记录
+            const userReservations = document.getElementById('userReservations');
+            if (userReservations && data.userReservations) {
+                userReservations.innerHTML = formatReservationRecords(data.userReservations);
+            }
+        }
+
+        function formatBorrowRecords(borrows) {
+            if (!borrows || borrows.length === 0) {
+                return '<p class="text-muted">当前没有借阅记录</p>';
+            }
+
+            let html = '<div class="table-responsive"><table class="table table-sm">';
+            html += '<thead><tr><th>图书</th><th>借阅日期</th><th>应还日期</th><th>状态</th></tr></thead><tbody>';
+
+            borrows.forEach(borrow => {
+                const statusClass = borrow.status === 'overdue' ? 'danger' :
+                                   borrow.status === 'returned' ? 'success' : 'warning';
+                html += `<tr>
+                    <td>${borrow.title}</td>
+                    <td>${new Date(borrow.borrow_date).toLocaleDateString()}</td>
+                    <td>${new Date(borrow.due_date).toLocaleDateString()}</td>
+                    <td><span class="badge bg-${statusClass}">${borrow.status}</span></td>
+                </tr>`;
+            });
+
+            html += '</tbody></table></div>';
+            return html;
+        }
+
+        function formatReservationRecords(reservations) {
+            if (!reservations || reservations.length === 0) {
+                return '<p class="text-muted">当前没有预约记录</p>';
+            }
+
+            let html = '<div class="table-responsive"><table class="table table-sm">';
+            html += '<thead><tr><th>图书</th><th>预约日期</th><th>过期日期</th><th>状态</th></tr></thead><tbody>';
+
+            reservations.forEach(reservation => {
+                const statusClass = reservation.status === 'fulfilled' ? 'success' :
+                                   reservation.status === 'cancelled' ? 'danger' : 'warning';
+                html += `<tr>
+                    <td>${reservation.title}</td>
+                    <td>${new Date(reservation.reservation_date).toLocaleDateString()}</td>
+                    <td>${new Date(reservation.expiry_date).toLocaleDateString()}</td>
+                    <td><span class="badge bg-${statusClass}">${reservation.status}</span></td>
+                </tr>`;
+            });
+
+            html += '</tbody></table></div>';
+            return html;
+        }
+
+        function updateRecentActivity(activities) {
+            const activityDiv = document.getElementById('recentActivity');
+            if (!activityDiv) return;
+
+            if (!activities || activities.length === 0) {
+                activityDiv.innerHTML = '<p class="text-muted">暂无最近活动</p>';
+                return;
+            }
+
+            let html = '<div class="list-group list-group-flush">';
+            activities.forEach(activity => {
+                const icon = activity.type === 'borrow' ? 'bi-journal-bookmark' :
+                           activity.type === 'return' ? 'bi-check-circle' :
+                           activity.type === 'reserve' ? 'bi-bookmark' : 'bi-info-circle';
+                const time = new Date(activity.timestamp).toLocaleString();
+                html += `<div class="list-group-item">
+                    <i class="bi ${icon}"></i> ${activity.description}
+                    <small class="text-muted float-end">${time}</small>
+                </div>`;
+            });
+            html += '</div>';
+            activityDiv.innerHTML = html;
+        }
+    </script>
+</body>
+</html>

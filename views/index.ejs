@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title %></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        .hero-section {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 100px 0;
+        }
+        .feature-card {
+            transition: transform 0.3s;
+            border: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .feature-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 8px 15px rgba(0,0,0,0.2);
+        }
+        .stats-section {
+            background-color: #f8f9fa;
+            padding: 80px 0;
+        }
+    </style>
+</head>
+<body>
+    <% if (!user) { %>
+    <!-- 导航栏 -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-book"></i> 图书馆管理系统
+            </a>
+            <div class="ms-auto">
+                <a href="/login" class="btn btn-outline-light me-2">登录</a>
+                <a href="/register" class="btn btn-primary">注册</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主要内容 -->
+    <div class="hero-section text-center">
+        <div class="container">
+            <h1 class="display-4 fw-bold mb-4">
+                <i class="bi bi-journal-bookmark"></i> 欢迎来到图书馆管理系统
+            </h1>
+            <p class="lead mb-4">现代化的图书馆管理解决方案，让图书借阅变得简单高效</p>
+            <div class="row justify-content-center">
+                <div class="col-md-8">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <a href="/login" class="btn btn-light btn-lg w-100">
+                                <i class="bi bi-box-arrow-in-right"></i> 立即登录
+                            </a>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="/register" class="btn btn-outline-light btn-lg w-100">
+                                <i class="bi bi-person-plus"></i> 新用户注册
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 功能特色 -->
+    <div class="py-5">
+        <div class="container">
+            <h2 class="text-center mb-5">系统特色功能</h2>
+            <div class="row g-4">
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="text-primary mb-3">
+                                <i class="bi bi-people" style="font-size: 3rem;"></i>
+                            </div>
+                            <h5 class="card-title">用户管理</h5>
+                            <p class="card-text">完善的用户注册登录系统，支持管理员和普通用户权限分离</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="text-success mb-3">
+                                <i class="bi bi-book" style="font-size: 3rem;"></i>
+                            </div>
+                            <h5 class="card-title">图书管理</h5>
+                            <p class="card-text">全面的图书信息管理，包括分类、借阅、归还等功能</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card feature-card h-100">
+                        <div class="card-body text-center p-4">
+                            <div class="text-info mb-3">
+                                <i class="bi bi-graph-up" style="font-size: 3rem;"></i>
+                            </div>
+                            <h5 class="card-title">数据统计</h5>
+                            <p class="card-text">实时统计分析借阅数据，为图书馆管理提供决策支持</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 技术栈 -->
+    <div class="stats-section">
+        <div class="container">
+            <h2 class="text-center mb-5">技术实现</h2>
+            <div class="row text-center">
+                <div class="col-md-3 mb-4">
+                    <div class="p-3">
+                        <i class="bi bi-node" style="font-size: 2.5rem; color: #68a063;"></i>
+                        <h5 class="mt-3">Node.js</h5>
+                        <p class="text-muted">后端服务框架</p>
+                    </div>
+                </div>
+                <div class="col-md-3 mb-4">
+                    <div class="p-3">
+                        <i class="bi bi-lightning-charge" style="font-size: 2.5rem; color: #326690;"></i>
+                        <h5 class="mt-3">Express</h5>
+                        <p class="text-muted">Web应用框架</p>
+                    </div>
+                </div>
+                <div class="col-md-3 mb-4">
+                    <div class="p-3">
+                        <i class="bi bi-database" style="font-size: 2.5rem; color: #003b57;"></i>
+                        <h5 class="mt-3">SQLite</h5>
+                        <p class="text-muted">轻量级数据库</p>
+                    </div>
+                </div>
+                <div class="col-md-3 mb-4">
+                    <div class="p-3">
+                        <i class="bi bi-palette" style="font-size: 2.5rem; color: #e34c26;"></i>
+                        <h5 class="mt-3">Bootstrap</h5>
+                        <p class="text-muted">响应式UI框架</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 页脚 -->
+    <footer class="bg-dark text-light py-4 mt-5">
+        <div class="container text-center">
+            <p class="mb-0">
+                <i class="bi bi-c-circle"></i> 2024 图书馆管理系统 |
+                <span class="text-warning">🤖 Powered by Claude AI Assistant</span>
+            </p>
+        </div>
+    </footer>
+
+    <% } else { %>
+    <!-- 已登录用户跳转到仪表板 -->
+    <script>window.location.href = '/dashboard';</script>
+    <% } %>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
