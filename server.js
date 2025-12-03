@@ -940,9 +940,17 @@ app.use((req, res) => {
 });
 
 // 启动服务器
-app.listen(PORT, () => {
-    console.log(`📚 图书馆管理系统服务器运行在 http://localhost:${PORT}`);
+// 检测是否在Vercel环境中运行
+if (process.env.NODE_ENV === 'production' && process.env.VERCEL) {
+    // Vercel环境 - 不需要手动启动服务器
+    console.log('📚 图书馆管理系统在Vercel环境中运行');
     console.log(`👤 默认管理员账户: admin / admin123`);
-});
+} else {
+    // 本地开发环境
+    app.listen(PORT, () => {
+        console.log(`📚 图书馆管理系统服务器运行在 http://localhost:${PORT}`);
+        console.log(`👤 默认管理员账户: admin / admin123`);
+    });
+}
 
 module.exports = app;

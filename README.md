@@ -2,6 +2,31 @@
 
 一个完整的图书馆管理系统，包含用户注册、登录、图书管理、借阅记录等核心功能。
 
+## 🚀 **在线部署教程 (推荐)**
+
+### ⚡ Vercel一键部署 (免费)
+
+**只需要3步，5分钟内完成部署！**
+
+1. **访问Vercel**：打开 https://vercel.com 并用GitHub账号登录
+2. **导入项目**：
+   - 点击 "New Project"
+   - 选择你的 `library` 仓库
+   - 点击 "Import"
+3. **配置设置**：
+   - Framework: **Other**
+   - Build Command: `npm install`
+   - Start Command: `npm start`
+   - 点击 "Deploy"
+
+**🎉 部署完成后，你会获得一个免费的在线链接！**
+
+### 📱 默认登录信息
+- 用户名：`admin`
+- 密码：`admin123`
+
+---
+
 ## 🚀 项目特色
 
 ### ✨ 核心功能
